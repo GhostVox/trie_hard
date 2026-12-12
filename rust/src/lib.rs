@@ -1,6 +1,8 @@
+//! An arena-backed UTF-8 term dictionary with prefix and ranked autocomplete.
+
 pub mod trie;
 mod trie_node;
-pub use trie::Trie;
+pub use trie::{Iter, Trie};
 #[cfg(test)]
 mod tests {
     use crate::trie::Trie;
@@ -21,7 +23,7 @@ mod tests {
     #[test]
     fn test_insert_and_get_single_word() {
         let mut trie = Trie::new();
-        trie.insert("hello", &42);
+        trie.insert("hello", 42);
 
         assert_eq!(trie.get("hello"), Some(&42));
         assert_eq!(trie.get("hell"), None);
@@ -32,11 +34,11 @@ mod tests {
     #[test]
     fn test_insert_and_get_multiple_words() {
         let mut trie = Trie::new();
-        trie.insert("cat", &1);
-        trie.insert("car", &2);
-        trie.insert("card", &3);
-        trie.insert("care", &4);
-        trie.insert("careful", &5);
+        trie.insert("cat", 1);
+        trie.insert("car", 2);
+        trie.insert("card", 3);
+        trie.insert("care", 4);
+        trie.insert("careful", 5);
 
         assert_eq!(trie.get("cat"), Some(&1));
         assert_eq!(trie.get("car"), Some(&2));
@@ -52,18 +54,18 @@ mod tests {
     #[test]
     fn test_update_existing_key() {
         let mut trie = Trie::new();
-        trie.insert("test", &100);
+        trie.insert("test", 100);
         assert_eq!(trie.get("test"), Some(&100));
 
         // Update the same key
-        trie.insert("test", &200);
+        trie.insert("test", 200);
         assert_eq!(trie.get("test"), Some(&200));
     }
 
     #[test]
     fn test_empty_string_insertion() {
         let mut trie = Trie::new();
-        trie.insert("", &42);
+        trie.insert("", 42);
         assert_eq!(trie.get(""), Some(&42));
         assert_eq!(trie.get("a"), None);
     }
@@ -71,9 +73,9 @@ mod tests {
     #[test]
     fn test_single_character_words() {
         let mut trie = Trie::new();
-        trie.insert("a", &1);
-        trie.insert("I", &2);
-        trie.insert("x", &3);
+        trie.insert("a", 1);
+        trie.insert("I", 2);
+        trie.insert("x", 3);
 
         assert_eq!(trie.get("a"), Some(&1));
         assert_eq!(trie.get("I"), Some(&2));
@@ -84,9 +86,9 @@ mod tests {
     #[test]
     fn test_prefix_search() {
         let mut trie = Trie::new();
-        trie.insert("hello", &1);
-        trie.insert("help", &2);
-        trie.insert("hero", &3);
+        trie.insert("hello", 1);
+        trie.insert("help", 2);
+        trie.insert("hero", 3);
 
         assert!(trie.prefix_search("he"));
         assert!(trie.prefix_search("hel"));
@@ -106,12 +108,12 @@ mod tests {
     #[test]
     fn test_auto_complete_basic() {
         let mut trie = Trie::new();
-        trie.insert("cat", &1);
-        trie.insert("car", &2);
-        trie.insert("card", &3);
-        trie.insert("care", &4);
-        trie.insert("careful", &5);
-        trie.insert("dog", &6);
+        trie.insert("cat", 1);
+        trie.insert("car", 2);
+        trie.insert("card", 3);
+        trie.insert("care", 4);
+        trie.insert("careful", 5);
+        trie.insert("dog", 6);
 
         let mut results = trie.auto_complete("car", 10);
         results.sort(); // Sort for predictable testing
@@ -130,11 +132,11 @@ mod tests {
     #[test]
     fn test_auto_complete_max_results() {
         let mut trie = Trie::new();
-        trie.insert("test", &1);
-        trie.insert("testing", &2);
-        trie.insert("tester", &3);
-        trie.insert("tests", &4);
-        trie.insert("testimony", &5);
+        trie.insert("test", 1);
+        trie.insert("testing", 2);
+        trie.insert("tester", 3);
+        trie.insert("tests", 4);
+        trie.insert("testimony", 5);
 
         // Test with max_results = 2
         let results = trie.auto_complete("test", 2);
@@ -153,8 +155,8 @@ mod tests {
     #[test]
     fn test_auto_complete_no_matches() {
         let mut trie = Trie::new();
-        trie.insert("hello", &1);
-        trie.insert("world", &2);
+        trie.insert("hello", 1);
+        trie.insert("world", 2);
 
         let results = trie.auto_complete("xyz", 10);
         assert!(results.is_empty());
@@ -163,8 +165,8 @@ mod tests {
     #[test]
     fn test_auto_complete_single_result() {
         let mut trie = Trie::new();
-        trie.insert("unique", &1);
-        trie.insert("cat", &2);
+        trie.insert("unique", 1);
+        trie.insert("cat", 2);
 
         let results = trie.auto_complete("uni", 10);
         assert_eq!(results, vec!["unique".to_string()]);
@@ -173,10 +175,10 @@ mod tests {
     #[test]
     fn test_auto_complete_prefix_is_word() {
         let mut trie = Trie::new();
-        trie.insert("go", &1);
-        trie.insert("gone", &2);
-        trie.insert("going", &3);
-        trie.insert("good", &4);
+        trie.insert("go", 1);
+        trie.insert("gone", 2);
+        trie.insert("going", 3);
+        trie.insert("good", 4);
 
         // Test that when the prefix itself is a complete word, it's included
         let mut results = trie.auto_complete("go", 10);
@@ -199,8 +201,8 @@ mod tests {
     #[test]
     fn test_auto_complete_empty_prefix() {
         let mut trie = Trie::new();
-        trie.insert("a", &1);
-        trie.insert("b", &2);
+        trie.insert("a", 1);
+        trie.insert("b", 2);
 
         let mut results = trie.auto_complete("", 10);
         results.sort();
@@ -213,9 +215,9 @@ mod tests {
     #[test]
     fn test_auto_complete_empty_prefix_with_root_value() {
         let mut trie = Trie::new();
-        trie.insert("", &42); // Empty string as a word
-        trie.insert("a", &1);
-        trie.insert("b", &2);
+        trie.insert("", 42); // Empty string as a word
+        trie.insert("a", 1);
+        trie.insert("b", 2);
 
         let mut results = trie.auto_complete("", 10);
         results.sort();
@@ -230,7 +232,7 @@ mod tests {
         let mut trie = Trie::new();
         // Insert many words with same prefix
         for i in 0..20 {
-            trie.insert(&format!("test{}", i), &i);
+            trie.insert(&format!("test{}", i), i);
         }
 
         let results = trie.auto_complete("test", 5);
@@ -245,9 +247,9 @@ mod tests {
     #[test]
     fn test_delete_leaf_word() {
         let mut trie = Trie::new();
-        trie.insert("cat", &1);
-        trie.insert("car", &2);
-        trie.insert("card", &3);
+        trie.insert("cat", 1);
+        trie.insert("car", 2);
+        trie.insert("card", 3);
 
         assert!(trie.delete("card"));
         assert_eq!(trie.get("card"), None);
@@ -258,9 +260,9 @@ mod tests {
     #[test]
     fn test_delete_word_with_children() {
         let mut trie = Trie::new();
-        trie.insert("car", &1);
-        trie.insert("card", &2);
-        trie.insert("care", &3);
+        trie.insert("car", 1);
+        trie.insert("card", 2);
+        trie.insert("care", 3);
 
         assert!(trie.delete("car"));
         assert_eq!(trie.get("car"), None);
@@ -274,7 +276,7 @@ mod tests {
     #[test]
     fn test_delete_nonexistent_word() {
         let mut trie = Trie::new();
-        trie.insert("hello", &1);
+        trie.insert("hello", 1);
 
         assert!(!trie.delete("world"));
         assert!(!trie.delete("hell"));
@@ -285,23 +287,20 @@ mod tests {
     #[test]
     fn test_delete_empty_string() {
         let mut trie = Trie::new();
-        trie.insert("", &42);
-        trie.insert("hello", &1);
+        trie.insert("", 42);
+        trie.insert("hello", 1);
 
-        // Current implementation returns false for empty string deletion
-        // This is a design choice - empty string deletion is not allowed
+        assert!(trie.delete(""));
         assert!(!trie.delete(""));
-
-        // The empty string value should still exist
-        assert_eq!(trie.get(""), Some(&42));
+        assert_eq!(trie.get(""), None);
         assert_eq!(trie.get("hello"), Some(&1));
     }
 
     #[test]
     fn test_delete_cleans_up_unused_nodes() {
         let mut trie = Trie::new();
-        trie.insert("car", &1);
-        trie.insert("card", &2);
+        trie.insert("car", 1);
+        trie.insert("card", 2);
 
         // Delete "card" - should clean up 'd' node
         assert!(trie.delete("card"));
@@ -375,25 +374,25 @@ mod tests {
     fn test_different_value_types() {
         // Test with String values
         let mut string_trie = Trie::new();
-        string_trie.insert("key", &"value".to_string());
+        string_trie.insert("key", "value".to_string());
         assert_eq!(string_trie.get("key"), Some(&"value".to_string()));
 
         // Test with boolean values
         let mut bool_trie = Trie::new();
-        bool_trie.insert("true_key", &true);
-        bool_trie.insert("false_key", &false);
+        bool_trie.insert("true_key", true);
+        bool_trie.insert("false_key", false);
         assert_eq!(bool_trie.get("true_key"), Some(&true));
         assert_eq!(bool_trie.get("false_key"), Some(&false));
 
         // Test with tuple values
         let mut tuple_trie = Trie::new();
-        tuple_trie.insert("point", &(10, 20));
+        tuple_trie.insert("point", (10, 20));
         assert_eq!(tuple_trie.get("point"), Some(&(10, 20)));
 
         // Test with Option values
         let mut option_trie = Trie::new();
-        option_trie.insert("some", &Some(42));
-        option_trie.insert("none", &None);
+        option_trie.insert("some", Some(42));
+        option_trie.insert("none", None);
         assert_eq!(option_trie.get("some"), Some(&Some(42)));
         assert_eq!(option_trie.get("none"), Some(&None));
     }
@@ -401,12 +400,12 @@ mod tests {
     #[test]
     fn test_unicode_support() {
         let mut trie = Trie::new();
-        trie.insert("café", &1);
-        trie.insert("naïve", &2);
-        trie.insert("résumé", &3);
-        trie.insert("🦀", &4); // Rust crab emoji
-        trie.insert("你好", &5); // Chinese characters
-        trie.insert("مرحبا", &6); // Arabic
+        trie.insert("café", 1);
+        trie.insert("naïve", 2);
+        trie.insert("résumé", 3);
+        trie.insert("🦀", 4); // Rust crab emoji
+        trie.insert("你好", 5); // Chinese characters
+        trie.insert("مرحبا", 6); // Arabic
 
         assert_eq!(trie.get("café"), Some(&1));
         assert_eq!(trie.get("naïve"), Some(&2));
@@ -431,9 +430,9 @@ mod tests {
     #[test]
     fn test_case_sensitivity() {
         let mut trie = Trie::new();
-        trie.insert("Hello", &1);
-        trie.insert("hello", &2);
-        trie.insert("HELLO", &3);
+        trie.insert("Hello", 1);
+        trie.insert("hello", 2);
+        trie.insert("HELLO", 3);
 
         assert_eq!(trie.get("Hello"), Some(&1));
         assert_eq!(trie.get("hello"), Some(&2));
@@ -451,8 +450,8 @@ mod tests {
         let long_word = "supercalifragilisticexpialidocious";
         let very_long_word = "pneumonoultramicroscopicsilicovolcanoconiosisverylongword";
 
-        trie.insert(long_word, &42);
-        trie.insert(very_long_word, &99);
+        trie.insert(long_word, 42);
+        trie.insert(very_long_word, 99);
 
         assert_eq!(trie.get(long_word), Some(&42));
         assert_eq!(trie.get(very_long_word), Some(&99));
@@ -469,11 +468,11 @@ mod tests {
     #[test]
     fn test_overlapping_words() {
         let mut trie = Trie::new();
-        trie.insert("test", &1);
-        trie.insert("testing", &2);
-        trie.insert("tester", &3);
-        trie.insert("te", &4);
-        trie.insert("t", &5);
+        trie.insert("test", 1);
+        trie.insert("testing", 2);
+        trie.insert("tester", 3);
+        trie.insert("te", 4);
+        trie.insert("t", 5);
 
         assert_eq!(trie.get("t"), Some(&5));
         assert_eq!(trie.get("te"), Some(&4));
@@ -506,7 +505,7 @@ mod tests {
         // Insert many words
         for i in 0..1000 {
             let word = format!("word{:04}", i);
-            trie.insert(&word, &i);
+            trie.insert(&word, i);
         }
 
         // Verify all insertions
@@ -561,7 +560,7 @@ mod tests {
 
         // Insert all words
         for (i, word) in words.iter().enumerate() {
-            trie.insert(word, &i);
+            trie.insert(word, i);
         }
 
         // Verify all exist
@@ -596,7 +595,7 @@ mod tests {
         ];
 
         for (i, word) in words.iter().enumerate() {
-            trie.insert(word, &i);
+            trie.insert(word, i);
         }
 
         // Test that all words exist
@@ -654,7 +653,7 @@ mod tests {
         ];
 
         for (i, word) in special_words.iter().enumerate() {
-            trie.insert(word, &i);
+            trie.insert(word, i);
         }
 
         // Verify all special character words work
@@ -677,11 +676,11 @@ mod tests {
         let mut trie = Trie::new();
 
         // Test with numeric strings
-        trie.insert("123", &123);
-        trie.insert("456", &456);
-        trie.insert("12345", &12345);
-        trie.insert("0", &0);
-        trie.insert("007", &7);
+        trie.insert("123", 123);
+        trie.insert("456", 456);
+        trie.insert("12345", 12345);
+        trie.insert("0", 0);
+        trie.insert("007", 7);
 
         assert_eq!(trie.get("123"), Some(&123));
         assert_eq!(trie.get("456"), Some(&456));
@@ -702,8 +701,8 @@ mod tests {
     #[test]
     fn test_empty_results_scenarios() {
         let mut trie = Trie::new();
-        trie.insert("apple", &1);
-        trie.insert("banana", &2);
+        trie.insert("apple", 1);
+        trie.insert("banana", 2);
 
         // Test various scenarios that should return empty results
         assert!(trie.auto_complete("xyz", 10).is_empty());
