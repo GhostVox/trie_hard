@@ -1,6 +1,8 @@
-use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BatchSize, BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use trie_hard_rs::Trie;
+use trie_hard_v01::Trie as Trie01;
 
 // Helper function to generate test data
 fn generate_words(count: usize, prefix: &str) -> Vec<String> {
@@ -66,7 +68,7 @@ fn bench_insert_single(c: &mut Criterion) {
             b.iter(|| {
                 let mut trie = Trie::new();
                 for word in &words {
-                    trie.insert(black_box(word), black_box(&1));
+                    trie.insert(black_box(word), black_box(1));
                 }
                 black_box(trie)
             })
@@ -106,7 +108,7 @@ fn bench_lookup(c: &mut Criterion) {
 
         // Pre-populate the trie
         for word in &words {
-            trie.insert(word, &1);
+            trie.insert(word, 1);
         }
 
         // Benchmark successful lookups
@@ -144,7 +146,7 @@ fn bench_prefix_search(c: &mut Criterion) {
 
         // Pre-populate the trie
         for word in &words {
-            trie.insert(word, &1);
+            trie.insert(word, 1);
         }
 
         let prefixes = ["app", "test", "user", "web", "nonexistent"];
@@ -171,7 +173,7 @@ fn bench_autocomplete(c: &mut Criterion) {
     let mut trie = Trie::new();
 
     for word in &words {
-        trie.insert(word, &1);
+        trie.insert(word, 1);
     }
 
     let prefixes = ["app", "test", "user", "data", "nonexistent"];
@@ -203,7 +205,7 @@ fn bench_autocomplete_scaling(c: &mut Criterion) {
         let mut trie = Trie::new();
 
         for word in &words {
-            trie.insert(word, &1);
+            trie.insert(word, 1);
         }
 
         group.bench_with_input(BenchmarkId::new("english_like", size), size, |b, _| {
@@ -234,7 +236,7 @@ fn bench_delete(c: &mut Criterion) {
                     // Setup: create a fresh trie for each iteration
                     let mut trie = Trie::new();
                     for word in &words {
-                        trie.insert(word, &1);
+                        trie.insert(word, 1);
                     }
                     trie
                 },
@@ -265,7 +267,7 @@ fn bench_memory_comparison(c: &mut Criterion) {
         b.iter(|| {
             let mut trie = Trie::new();
             for word in &words {
-                trie.insert(black_box(word), black_box(&1));
+                trie.insert(black_box(word), black_box(1));
             }
             black_box(trie)
         })
@@ -295,7 +297,7 @@ fn bench_worst_case(c: &mut Criterion) {
 
     let mut trie = Trie::new();
     for word in &words {
-        trie.insert(word, &1);
+        trie.insert(word, 1);
     }
 
     group.bench_function("long_common_prefix_autocomplete", |b| {
@@ -314,7 +316,7 @@ fn bench_worst_case(c: &mut Criterion) {
         b.iter(|| {
             let mut trie = Trie::new();
             for word in &very_long_words {
-                trie.insert(black_box(word), black_box(&1));
+                trie.insert(black_box(word), black_box(1));
             }
             black_box(trie)
         })
@@ -333,7 +335,7 @@ fn bench_real_world_simulation(c: &mut Criterion) {
 
     // Pre-populate with initial data
     for word in &words[..4000] {
-        trie.insert(word, &1);
+        trie.insert(word, 1);
     }
 
     group.bench_function("mixed_operations", |b| {
@@ -354,7 +356,7 @@ fn bench_real_world_simulation(c: &mut Criterion) {
             // Simulate adding a few new words
             for i in 0..5 {
                 let new_word = format!("dynamic_word_{}", i);
-                trie.insert(black_box(&new_word), black_box(&i));
+                trie.insert(black_box(&new_word), black_box(i));
             }
 
             // Simulate some lookups
@@ -396,7 +398,7 @@ fn bench_unicode(c: &mut Criterion) {
         b.iter(|| {
             let mut trie = Trie::new();
             for word in &extended_unicode {
-                trie.insert(black_box(word), black_box(&1));
+                trie.insert(black_box(word), black_box(1));
             }
             black_box(trie)
         })
@@ -404,7 +406,7 @@ fn bench_unicode(c: &mut Criterion) {
 
     let mut unicode_trie = Trie::new();
     for word in &extended_unicode {
-        unicode_trie.insert(word, &1);
+        unicode_trie.insert(word, 1);
     }
 
     group.bench_function("unicode_autocomplete", |b| {
@@ -419,8 +421,215 @@ fn bench_unicode(c: &mut Criterion) {
     group.finish();
 }
 
+fn release_corpus() -> Vec<(String, u32)> {
+    let stems = [
+        "archive", "attach", "invoice", "label", "meeting", "message", "project", "receipt",
+        "report", "thread",
+    ];
+    // A permutation keeps the same 100,000 distinct keys in an unsorted insertion order.
+    (0..100_000)
+        .map(|index| {
+            let id = index * 79_019_u64 % 100_000;
+            let stem = stems[(id % 10) as usize];
+            let branch = char::from(b'a' + (id / 10 % 10) as u8);
+            let suffix = id / 100;
+            let score = (index % 503) as u32;
+            (format!("{stem}-{branch}{suffix:03}"), score)
+        })
+        .collect()
+}
+
+fn baseline_top_k<'a>(trie: &'a Trie01<u32>, prefix: &str, k: usize) -> Vec<(String, &'a u32)> {
+    let mut matches: Vec<_> = trie
+        .auto_complete(prefix, usize::MAX)
+        .into_iter()
+        .map(|key| {
+            let value = trie.get(&key).unwrap();
+            (key, value)
+        })
+        .collect();
+    matches.sort_unstable_by(|(key_a, value_a), (key_b, value_b)| {
+        (Reverse(*value_a), key_a).cmp(&(Reverse(*value_b), key_b))
+    });
+    matches.truncate(k);
+    matches
+}
+
+fn bench_release_comparison(c: &mut Criterion) {
+    let corpus = release_corpus();
+    let queries: Vec<_> = (0..4_096)
+        .map(|index| {
+            let (word, _) = &corpus[index * 167 % corpus.len()];
+            if index % 4 == 0 {
+                format!("{word}!")
+            } else {
+                word.clone()
+            }
+        })
+        .collect();
+    let prefixes = [
+        "meeting-a",
+        "invoice-b",
+        "thread-c",
+        "receipt-d",
+        "message-e",
+        "project-f",
+        "archive-g",
+        "missing",
+    ];
+    let mut baseline = Trie01::new();
+    let mut trie = Trie::new();
+    for (key, value) in &corpus {
+        baseline.insert(key, value);
+        trie.insert(key, *value);
+    }
+
+    let mut group = c.benchmark_group("release_100k");
+    group.bench_function("insert/0.1.0", |b| {
+        b.iter_batched_ref(
+            Trie01::new,
+            |baseline| {
+                for (key, value) in &corpus {
+                    baseline.insert(black_box(key), black_box(value));
+                }
+            },
+            BatchSize::PerIteration,
+        );
+    });
+    group.bench_function("insert/0.2.0", |b| {
+        b.iter_batched_ref(
+            Trie::new,
+            |trie| {
+                for (key, value) in &corpus {
+                    trie.insert(black_box(key), black_box(*value));
+                }
+            },
+            BatchSize::PerIteration,
+        );
+    });
+    group.bench_function("get/0.1.0", |b| {
+        b.iter(|| {
+            for key in &queries {
+                black_box(baseline.get(black_box(key)));
+            }
+        });
+    });
+    group.bench_function("get/0.2.0", |b| {
+        b.iter(|| {
+            for key in &queries {
+                black_box(trie.get(black_box(key)));
+            }
+        });
+    });
+    group.bench_function("autocomplete/0.1.0", |b| {
+        b.iter(|| {
+            for prefix in prefixes {
+                black_box(baseline.auto_complete(black_box(prefix), 10));
+            }
+        });
+    });
+    group.bench_function("autocomplete/0.2.0", |b| {
+        b.iter(|| {
+            for prefix in prefixes {
+                black_box(trie.auto_complete(black_box(prefix), 10));
+            }
+        });
+    });
+    group.bench_function("delete_churn/0.1.0", |b| {
+        b.iter(|| {
+            for (key, value) in &corpus[..1_024] {
+                black_box(baseline.delete(black_box(key)));
+                baseline.insert(black_box(key), black_box(value));
+            }
+        });
+    });
+    group.bench_function("delete_churn/0.2.0", |b| {
+        b.iter(|| {
+            for (key, value) in &corpus[..1_024] {
+                black_box(trie.delete(black_box(key)));
+                trie.insert(black_box(key), black_box(*value));
+            }
+        });
+    });
+    for prefix in prefixes {
+        assert_eq!(
+            baseline_top_k(&baseline, prefix, 10),
+            trie.top_k(prefix, 10, |value| *value)
+        );
+    }
+    group.bench_function("top_k/0.1.0", |b| {
+        b.iter(|| {
+            for prefix in prefixes {
+                black_box(baseline_top_k(&baseline, black_box(prefix), 10));
+            }
+        });
+    });
+    group.bench_function("top_k/0.2.0", |b| {
+        b.iter(|| {
+            for prefix in prefixes {
+                black_box(trie.top_k(black_box(prefix), 10, |value| *value));
+            }
+        });
+    });
+    group.finish();
+}
+
+fn bench_children_lookup(c: &mut Criterion) {
+    let mut group = c.benchmark_group("children_lookup");
+    for fanout in [1, 4, 8, 16, 24, 32, 64, 128] {
+        let children: Vec<_> = (0..fanout)
+            .map(|i| (char::from_u32(0x100 + 2 * i).unwrap(), i))
+            .collect();
+        // Mix hits and misses between existing edges in a fixed shuffled order.
+        let queries: Vec<_> = (0..1_024)
+            .map(|i| {
+                let edge = (i * 173 + i / (fanout * 2)) % (fanout * 2);
+                char::from_u32(0x100 + edge).unwrap()
+            })
+            .collect();
+        group.bench_with_input(
+            BenchmarkId::new("linear", fanout),
+            &children,
+            |b, children| {
+                b.iter(|| {
+                    let children = black_box(children.as_slice());
+                    for &character in &queries {
+                        let mut result = Err(children.len());
+                        for (position, &(c, _)) in children.iter().enumerate() {
+                            if c >= character {
+                                result = if c == character {
+                                    Ok(position)
+                                } else {
+                                    Err(position)
+                                };
+                                break;
+                            }
+                        }
+                        let _ = black_box(result);
+                    }
+                });
+            },
+        );
+        group.bench_with_input(
+            BenchmarkId::new("binary", fanout),
+            &children,
+            |b, children| {
+                b.iter(|| {
+                    let children = black_box(children.as_slice());
+                    for &character in &queries {
+                        let _ = black_box(children.binary_search_by_key(&character, |&(c, _)| c));
+                    }
+                });
+            },
+        );
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
+    bench_release_comparison,
+    bench_children_lookup,
     bench_insert_single,
     bench_insert_batch,
     bench_lookup,
